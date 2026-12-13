@@ -39,6 +39,14 @@ REQUIRED_PARAMS = {
     ]
 }
 
+REQUIRED_PARAMS.update({
+    "Inductor": ["frequency", "Q", "L", "tech", "layer_thickness", "Inductor_Type", "input_type"],
+    "TCoil": ["frequency", "L_pri", "k", "tech", "layer_thickness", "ter_angle", "type", "input_type"],
+    "Transformer": ["frequency", "Q_pri", "L_pri", "Q_sec", "L_sec", "k", "tech", "layer_pri_thickness", "layer_sec_thickness", "Transformer_Type", "input_type"],
+    "WideFreqMatch": ["input_Zfreq", "S11", "IL", "tech", "layer_p_thickness", "layer_s_thickness", "input_type"]
+})
+
+
 def validate_params(task, params):
 
     if task not in REQUIRED_PARAMS:
@@ -84,6 +92,22 @@ def main():
             session,
             **params
         )
+
+    elif task == "Inductor":
+        print("开始执行电感设计...")
+        result = func.Inductor_design(session, **params)
+
+    elif task == "TCoil":
+        print("开始执行 T-Coil 设计...")
+        result = func.TCoil_design(session, **params)
+
+    elif task == "Transformer":
+        print("开始执行变压器设计...")
+        result = func.Transformer_design(session, **params)
+
+    elif task == "WideFreqMatch":
+        print("开始执行多频点匹配网络设计...")
+        result = func.WideFreqMatch_design(session, **params)
 
     else:
         raise ValueError(f"不支持的设计任务: {task}")

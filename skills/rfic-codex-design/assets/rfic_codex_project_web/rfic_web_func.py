@@ -660,3 +660,254 @@ def MatchingCircuit_design(
     print(f"GDS 文件已保存: {GDS_name}")
 
     return 0
+
+
+def get_service_attribute_id(session, service_id, spec_param):
+    response = session.post(
+        "https://service.icprophet.com/icprophet/service/info",
+        json={"eid": service_id, "user_id": usrid},
+        timeout=30
+    )
+    response.raise_for_status()
+    data = response.json()
+    if data.get("code") != 0:
+        raise RuntimeError(f"获取服务规格失败: {data.get('message')}")
+
+    spec_json = data["result"]["spec_json"]
+    if isinstance(spec_json, str):
+        spec_json = json.loads(spec_json)
+    service_attribute_id = ""
+    for spec in sorted(spec_json["service_spec"], key=lambda item: item["level"]):
+        attribute = next(
+            (item for item in spec_json["spec_attribute"]
+            if item["spec_id"] == spec["eid"]
+            and item.get("pid", "") == service_attribute_id
+            and str(item["value"]) == str(spec_param[spec["variable"]])),
+            None
+        )
+        if attribute is None:
+            raise ValueError(f"不支持的规格组合: {spec_param}")
+        service_attribute_id = attribute["eid"]
+    return service_attribute_id
+
+
+def PassiveCircuit_design(session, service_id, service_type, service_param, spec_param, download_name):
+    service_attribute_id = get_service_attribute_id(session, service_id, spec_param)
+    service_param.update(spec_param)
+    payload = {
+        "order_type": "design",
+        "service_attribute_id": service_attribute_id,
+        "service_id": service_id,
+        "service_param": json.dumps(service_param, ensure_ascii=False, separators=(",", ":")),
+        "service_type": service_type,
+        "user_id": usrid
+    }
+    response = session.post(
+        "https://service.icprophet.com/icprophet/order/add",
+        json=payload, timeout=60
+    )
+    response.raise_for_status()
+    data = response.json()
+    if data.get("code") != 0:
+        raise RuntimeError(f"{service_type} 设计提交失败: {data.get('message')}")
+    order_id = data.get("result")
+    if not order_id:
+        raise RuntimeError("没有获取到 order_id")
+    print(f"设计提交成功，Order ID: {order_id}")
+
+    return PassiveCircuit_result(session, order_id, service_type, service_param, spec_param, download_name)
+
+
+def PassiveCircuit_result(session, order_id, service_type, service_param, spec_param, download_name):
+    result_file = Path(".\\json") / f"{service_type}_opt.json"
+    result_file.write_text(
+        json.dumps({"order_id": order_id, "service_param": service_param, "result": None},
+                ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    last_message = ""
+    for attempt in range(150):
+        status_response = session.post(
+            "https://service.icprophet.com/icprophet/order/result/status",
+            json={"order_id": order_id, "user_id": usrid}, timeout=30
+        )
+        status_response.raise_for_status()
+        status_data = status_response.json()
+        if status_data.get("code") != 0:
+            raise RuntimeError(f"查询设计状态失败: {status_data.get('message')}")
+        if (status_data.get("result") or {}).get("order_status") in (5, 6):
+            raise RuntimeError(f"设计失败或已取消，Order ID: {order_id}")
+        response = session.post(
+            "https://service.icprophet.com/icprophet/order/result/design",
+            json={"order_id": order_id, "user_id": usrid}, timeout=60
+        )
+        response.raise_for_status()
+        data = response.json()
+        result = data.get("result") or {}
+        last_message = str(data.get("message", "")).strip()
+        if result.get("order_status") in (5, 6):
+            raise RuntimeError(f"设计失败或已取消: {last_message}")
+        if data.get("code") == 0:
+            csv_list = result.get("csv") or []
+            if any(item.get("data") for item in csv_list):
+                print("设计结果获取成功！")
+                break
+            last_message = "结果尚未完整生成"
+        elif "暂无CSV文件" not in last_message:
+            raise RuntimeError(f"获取设计结果失败: {last_message}")
+        print(f"等待设计结果... ({attempt + 1}/150) {last_message}")
+        time.sleep(2)
+    else:
+        raise TimeoutError(f"等待 {service_type} 设计结果超时，Order ID: {order_id}，最后状态：{last_message}")
+
+    for item in csv_list:
+        print(item.get("name"))
+        for row in item.get("data") or []:
+            print(row)
+    result_file = Path(".\\json") / f"{service_type}_opt.json"
+    result_file.write_text(
+        json.dumps({"order_id": order_id, "service_param": service_param, "result": result},
+            ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    dirname = service_type
+    if service_type == "WideFreqMatch":
+        dirname = f"{service_type}_{spec_param['input']}"
+    png_dir = PNG_DIR / dirname
+    png_dir.mkdir(parents=True, exist_ok=True)
+    for item in result.get("tab_list") or []:
+        if not item.get("url") or not item.get("name"):
+            continue
+        response = session.get(item["url"], headers={"User-Token": None}, timeout=60)
+        response.raise_for_status()
+        (png_dir / Path(item["name"]).name).write_bytes(response.content)
+
+    choice = input("输入 Y 继续获取设计参数，其他输入终止：").strip().upper()
+    if choice != "Y":
+        return None
+    download_list = result.get("download_list") or []
+    download_item = next(
+        (item for item in download_list if item.get("name") == download_name), None
+    )
+    if download_item is None:
+        raise ValueError(f"没有找到下载文件 {download_name}，可选文件: {[item.get('name') for item in download_list]}")
+    GDS_url = download_item.get("url")
+    GDS_name = download_item["name"]
+    if not GDS_url:
+        response = session.post(
+            "https://service.icprophet.com/icprophet/order/download/add",
+            json={"download_name": download_name, "order_id": order_id, "user_id": usrid},
+            timeout=60
+        )
+        response.raise_for_status()
+        data = response.json()
+        if data.get("code") != 0:
+            raise RuntimeError(f"GDS下载请求失败: {data.get('message')}")
+        GDS_url = data["result"]["url"]
+        GDS_name = data["result"].get("name") or download_name
+    gds_dir = GDS_DIR / dirname
+    gds_dir.mkdir(parents=True, exist_ok=True)
+    response = session.get(GDS_url, headers={"User-Token": None}, timeout=60)
+    response.raise_for_status()
+    GDS_name = Path(GDS_name).name
+    (gds_dir / GDS_name).write_bytes(response.content)
+    print(f"GDS 文件已保存: {gds_dir / GDS_name}")
+    return 0
+
+
+def Inductor_design(
+    session, frequency, Q, L, tech, layer_thickness, Inductor_Type, input_type,
+    inductor_SRF="", L_max="", W_max="", download_name="inductor_all.zip"
+):
+    service_param = {
+        "frequency": frequency, "Q": Q, "L": L,
+        "inductor_SRF": inductor_SRF, "L_max": L_max, "W_max": W_max
+    }
+    spec_param = {
+        "tech": tech, "layer_thickness": str(layer_thickness),
+        "Inductor_Type": Inductor_Type, "input": input_type
+    }
+    return PassiveCircuit_design(
+        session, "27e82251654446a29686e28fe40add82", "Inductor",
+        service_param, spec_param, download_name
+    )
+
+
+def TCoil_design(
+    session, frequency, L_pri, k, tech, layer_thickness, ter_angle, type, input_type,
+    Q_pri="", tcoil_SRF="", terminal_l="", tap_l="", L_max="", W_max="",
+    download_name="T-Coil_all.zip"
+):
+    service_param = {
+        "frequency": frequency, "L_pri": L_pri, "k": k, "Q_pri": Q_pri,
+        "tcoil_SRF": tcoil_SRF, "terminal_l": terminal_l, "tap_l": tap_l,
+        "L_max": L_max, "W_max": W_max
+    }
+    spec_param = {
+        "tech": tech, "layer_thickness": str(layer_thickness),
+        "ter_angle": str(ter_angle), "type": type, "input": input_type
+    }
+    return PassiveCircuit_design(
+        session, "58c9660da8374f3ba3149421b25e81ae", "TCoil",
+        service_param, spec_param, download_name
+    )
+
+
+def Transformer_design(
+    session, frequency, Q_pri, L_pri, Q_sec, L_sec, k, tech,
+    layer_pri_thickness, layer_sec_thickness, Transformer_Type, input_type,
+    SRF="", L_max="", W_max="", download_name="Transformer_all.zip"
+):
+    service_param = {
+        "frequency": frequency, "Q_pri": Q_pri, "L_pri": L_pri,
+        "Q_sec": Q_sec, "L_sec": L_sec, "k": k, "SRF": SRF,
+        "L_max": L_max, "W_max": W_max
+    }
+    spec_param = {
+        "tech": tech, "layer_pri_thickness": str(layer_pri_thickness),
+        "layer_sec_thickness": str(layer_sec_thickness),
+        "Transformer_Type": Transformer_Type, "input": input_type
+    }
+    return PassiveCircuit_design(
+        session, "f6eacfa50e7d4bbc950d122ffb988768", "Transformer",
+        service_param, spec_param, download_name
+    )
+
+
+def WideFreqMatch_design(
+    session, input_Zfreq, S11, IL, tech, layer_p_thickness, layer_s_thickness,
+    input_type, IL_fluc="", L_max="", W_max="", download_name="Transformer_1.zip"
+):
+    if not isinstance(input_Zfreq, list) or not 1 <= len(input_Zfreq) <= 99:
+        raise ValueError("input_Zfreq 必须是包含 1 至 99 个频点的数组")
+    previous_frequency = 0
+    for row in input_Zfreq:
+        if not isinstance(row, dict):
+            raise ValueError("每个频点必须是 JSON 对象")
+        for key, low, high in [
+            ("freq(GHz)", 0.5, 80), ("ZL_real", 0, 1000),
+            ("ZL_imag", -1000, 1000), ("Zopt_real", 0, 1000),
+            ("Zopt_imag", -1000, 1000)
+        ]:
+            try:
+                value = float(row[key])
+            except (KeyError, TypeError, ValueError):
+                raise ValueError(f"频点缺少有效参数: {key}")
+            if not low <= value <= high:
+                raise ValueError(f"{key} 超出范围 [{low}, {high}]")
+        frequency = float(row["freq(GHz)"])
+        if frequency <= previous_frequency:
+            raise ValueError("频率必须从小到大排列，且不得重复")
+        previous_frequency = frequency
+    spec_param = {
+        "tech": tech, "layer_p_thickness": str(layer_p_thickness),
+        "layer_s_thickness": str(layer_s_thickness), "input": input_type
+    }
+    service_param = {
+        "input_Zfreq": input_Zfreq, "S11": S11, "IL": IL, "IL_fluc": IL_fluc,
+        **spec_param, "L_max": L_max, "W_max": W_max
+    }
+    return PassiveCircuit_design(
+        session, "dbe87c3d21374372a600152baaf5d5a8", "WideFreqMatch",
+        service_param, spec_param, download_name
+    )
