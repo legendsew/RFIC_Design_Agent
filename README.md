@@ -1,6 +1,6 @@
-# RFIC CODEX Design
+# RFIC Design Agent
 
-用 Codex 结合RFIC-GPT 与 Cadence Virtuoso：从自然语言指标出发，获取有源核心和匹配网络的生成代码，在 Virtuoso 中生成电路与版图，用 EMX 和 Spectre 进行仿真验证，再按仿真结果优化迭代。
+用 Agent 结合RFIC-GPT 与 Cadence Virtuoso：从自然语言指标出发，获取有源核心和匹配网络的生成代码，在 Virtuoso 中生成电路与版图，用 EMX 和 Spectre 进行仿真验证，再按仿真结果优化迭代。
 
 ## 项目概述
 
@@ -8,9 +8,9 @@
 
 冉谱的 RFIC-GPT(`https://service.icprophet.com`)，是一款智能生成式设计平台。通过建立针对工艺特性的垂直AI模型和智能体，在秒级时间，生成符合指标和面积的无源网络和“端到端”射频模拟单元电路的原理图和版图，为射频和高速模拟链路芯片设计师提供了快捷高效的便捷利器。它不仅是一款全新的国产智能化AI设计平台，在国际上也处于领先地位。RFIC-GPT 最大特点是协助射频设计者快速收敛，找到最优设计点、大幅度减少迭代次数、简化并加速复杂的设计流程。
 
-### RFIC-CODEX
+### RFIC-Agent
 
-本项目通过结合RFIC-GPT与Cadence Virtuoso，能根据RFIC-GPT的计算结果将原理图和版图导入Cadence Virtuoso，并根据实际仿真结果自行优化电路设计。在Codex中使用该Skill，用户仅使用自然语言，Codex便能自行完成电路仿真、优化的全流程。该Skill目前仅支持单级差分共源PA原理图的设计，版图级仿真和其它射频电路的设计功能正在开发中。
+本项目通过结合RFIC-GPT与Cadence Virtuoso，能根据RFIC-GPT的计算结果将原理图和版图导入Cadence Virtuoso，并根据实际仿真结果自行优化电路设计。在Agent中使用该Skill，用户仅使用自然语言，Agent便能自行完成电路仿真、优化的全流程。该Skill目前仅支持单级差分共源PA原理图的设计，版图级仿真和其它射频电路的设计功能正在开发中。
 
 ## 使用说明
 
@@ -23,7 +23,7 @@
 
 ### 使用Skill
 
-2. 在Codex中输入：
+2. 在Agent中输入：
    > $rfic-codex-design
    
    即可调用Skill。
