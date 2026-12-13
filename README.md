@@ -14,38 +14,50 @@
 
 ## 使用说明
 
-本项目的开发和验证环境为Windows 10 系统主机，Linux CentOS 7虚拟机，Cadence Virtuoso 618 仿真软件，其余运行环境不保证能运行。
+本项目的开发和验证环境为Windows 10 系统主机，Linux CentOS 7虚拟机，Cadence Virtuoso 618 仿真软件，其余运行环境尚未验证。
 
-### 安装Skill
+### 安装 Skill
 
-在powershell中输入命令
-   `python "$env:USERPROFILE\.codex\skills\.system\skill-installer\scripts\install-skill-from-github.py" --repo legendsew/rfic_codex_design --path skills/rfic-codex-design --method git`即可安装
+在 PowerShell 中执行：
 
-### 使用Skill
+```powershell
+python "$env:USERPROFILE\.codex\skills\.system\skill-installer\scripts\install-skill-from-github.py" --repo legendsew/rfic_codex_design --path skills/rfic-desgin-agent --method git
+```
 
-2. 在Agent中输入：
-   > $rfic-codex-design
-   
-   即可调用Skill。
-   
-   首次使用建议发送
-   > $rfic-codex-design 初次运行。
-   
-   来配置skill运行所必须的环境。
+### 使用 Skill
 
-4. 需要使用本skill进行电路设计时，输入`$rfic-codex-design`，后面加上具体的电路要求即可。例： `$rfic-codex-design 生成一个PA，工艺为TSMC 65nm工艺库，工作频率为23 – 25 GHz，中心频率为24GHz，小信号增益至少为18dB，增益平坦度小于1dB，1dB压缩点输出功率大于16dBm，1dB压缩点漏极效率大于25%`
+1. 在 Agent 中输入以下内容，即可调用 Skill：
 
-5. 使用skill时需指定一个主机上的文件夹为项目工作文件夹，Codex会将必要的文件安装到该文件夹中。
+   ```text
+   $rfic-desgin-agent
+   ```
 
-6. 推荐在`Goal`模式中使用本skill。
+2. 首次使用建议发送：
+
+   ```text
+   $rfic-desgin-agent 初次运行，检查并配置运行环境，暂不提交网站设计任务。
+   ```
+
+3. 使用 Skill 设计电路时，在调用名称后附上具体设计要求，并说明是否需要显示 Cadence 界面。例如：
+
+   ```text
+   $rfic-desgin-agent 生成一个PA，采用TSMC 65nm工艺，工作频段23–25GHz，中心频率24GHz，全带小信号增益至少18dB，增益平坦度小于1dB，1dB压缩点输出功率大于16dBm，1dB压缩点漏极效率大于25%，满足稳定性条件。Cadence不显示可视化界面。
+   ```
+
+4. 使用 Skill 时，需指定主机上的一个文件夹作为项目工作目录，Agent 会将必要文件部署到该目录中。
+
+5. 同一个电路设计过程中，Cadence 的可视化设置必须保持不变，不能在生成、仿真或优化中途切换。
+
+6. 如果所用 Agent 支持 `Goal` 模式，推荐使用该模式执行需要持续迭代优化的设计任务。
 
 ## 仓库内容
 
-- [SKILL.md](skills/rfic-codex-design/SKILL.md)：供 Codex 识别任务和选择流程。
-- [references](skills/rfic-codex-design/references/)：部署、调用方式、结果验收与排错的参考文档。
-- `assets/rfic_codex_project_web/`：Windows 在线设计客户端及 PA、匹配参数示例。
-- `assets/rfic_codex_project/`：Cadence 的 Python/SKILL 接口、部署配置示例与匹配端口符号库。
+- [SKILL.md](skills/rfic-desgin-agent/SKILL.md)：供 Agent 识别任务、选择流程及读取执行规则。
+- [references](skills/rfic-desgin-agent/references/)：环境部署、网站计算、函数调用、优化策略及结果验收的参考文档。
+- `skills/rfic-desgin-agent/assets/rfic_codex_project_web/`：Windows 在线设计客户端，以及 PA、单频点匹配、多频点匹配、电感、T-Coil 和变压器的参数示例。
+- `skills/rfic-desgin-agent/assets/rfic_codex_project/`：Cadence Python/SKILL 接口、部署配置示例和匹配端口符号库。
+
 
 ## Update
-26/11/21 更新了可选的可视化界面。
-26/12/13 新增无源器件及多频点匹配网络。
+- `26/11/21` 更新了可选的可视化界面。  
+- `26/12/13` 新增无源器件及多频点匹配网络。
